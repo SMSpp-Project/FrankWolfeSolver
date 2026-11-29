@@ -65,7 +65,8 @@ either of two distinct problems over the same feasible region `X`:
   `h_j` is accounted as the convex combination of the costs of the oracle
   vertices, i.e., it is replaced by its convex envelope over those vertices.
 
-The two coincide when the sub-`Block` objectives are linear; they differ for
+The two coincide when the sub-`Block` objectives are linear, and for any
+convex `h_j` also when each `X_j` is convex; otherwise they may differ for
 nonlinear (e.g. quadratic) `h_j`, where convexity gives `(P2) >= (P1)`, so (P2)
 is the *stronger* relaxation. When `conv(X_j)` is the convex hull of the integer
 solutions of a sub-`Block`, (P2) is exactly the Dantzig-Wolfe bound over that

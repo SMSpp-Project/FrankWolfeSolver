@@ -221,7 +221,8 @@ namespace SMSpp_di_unipi_it {
  * vertices of X (where the convex combination is trivial) and, by convexity of
  * h_j (Jensen), f_2(x) >= f_1(x) inside X, with f_2 the convex envelope of
  * f_1. Hence val(P2) >= val(P1): (P2) is the *stronger* relaxation. They
- * coincide iff all h_j are linear.
+ * coincide when all h_j are affine, but not only then: for any convex h_j
+ * they also coincide when each X_j is convex.
  *
  * (P2) is precisely the Dantzig-Wolfe / simplicial-decomposition bound: FW
  * generates the columns (sub-Block vertices) and the master recombines them
