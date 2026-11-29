@@ -4,6 +4,10 @@
 /** @file
  * Implementation of the IntegralityBarrierFunction class.
  *
+ * \author Francesca Demelas \n
+ *         Laboratoire d'Informatique de Paris Nord \n
+ *         Universite' Sorbonne Paris Nord \n
+ *
  * \author Antonio Frangioni \n
  *         Dipartimento di Informatica \n
  *         Universita' di Pisa \n
@@ -12,11 +16,7 @@
  *         Dipartimento di Informatica \n
  *         Universita' di Pisa \n
  *
- * \author Francesca Demelas \n
- *         Laboratoire d'Informatique de Paris Nord \n
- *         Universite' Sorbonne Paris Nord \n
- *
- * \copyright &copy; by Antonio Frangioni, Donato Meoli, Francesca Demelas
+ * \copyright &copy; by Francesca Demelas, Antonio Frangioni, Donato Meoli
  */
 /*--------------------------------------------------------------------------*/
 /*------------------------------ INCLUDES ----------------------------------*/
@@ -192,7 +192,8 @@ void IntegralityBarrierFunction::set_y( std::vector< FunctionValue > && y ,
 {
  if( y.size() != v_rows.size() )
   throw( std::invalid_argument( "IntegralityBarrierFunction::set_y: " +
-				std::to_string( y.size() ) + " exponents for " +
+				std::to_string( y.size() ) +
+				" exponents for " +
 				std::to_string( v_rows.size() ) + " rows" ) );
  for( auto yk : y )
   if( ! ( yk >= 0 ) )

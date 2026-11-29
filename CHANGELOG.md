@@ -9,11 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- the makefiles give the shared library of the module by default, a DLL on
+  Windows, as CMake does, and its objects with `SMSppSTATIC` [see
+  `lib/makefile-shared` of SMS++]
+
+- the library is kept in whoever links it by a source that calls its
+  `SMSpp_force_load_` function, the tests and the tools take the static
+  libraries whole by the `WHOLE_ARCHIVE` feature of CMake and copy the DLLs
+  next to them only where there are any, and the installed run-time path is
+  the one of `smspp_install_rpath()`, with no test on the system or on the
+  compiler [see `SMSppModule.cmake` of SMS++]; CMake 3.24 or later is needed
+
 - the test of a change of the Function of an `FRowConstraint` that cannot
   tighten it reads the ends of the interval of the change
   (`FunctionMod::shift_lower()`, `shift_upper()`), which say the same as
   `shift()` when no interval is given, and no longer re-checks the atoms
   after a change by 0
+
+### Fixed
+
+- FrankWolfeSolver stops at its iterate, returning the status of the LMO,
+  when an LMO ends with no vertex (say, stopped by its time limit before
+  finding any point), instead of asking it for a solution it does not have,
+  which a :MILPSolver on HiGHS reports by throwing
+
+## [0.5.0] - 2026-11-16
+
+
+### Fixed
+
+- the installed module `smspp.frankwolfesolver` could not be imported, since
+  its package gave the interface of the module the target of the library by
+  its name in the build tree, which an installed package does not have
 
 ## [0.4.0] - 2026-11-03
 
@@ -259,7 +286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RPATH relative to itself, so that an installed tree keeps working wherever
   it is moved
 
-[Unreleased]: https://gitlab.com/smspp/frankwolfesolver/-/compare/0.4.0...develop
+[Unreleased]: https://gitlab.com/smspp/frankwolfesolver/-/compare/0.5.0...develop
+[0.5.0]: https://gitlab.com/smspp/frankwolfesolver/-/compare/0.4.0...0.5.0
 [0.4.0]: https://gitlab.com/smspp/frankwolfesolver/-/compare/0.3.0...0.4.0
 [0.3.0]: https://gitlab.com/smspp/frankwolfesolver/-/compare/0.2.0...0.3.0
 [0.2.0]: https://gitlab.com/smspp/frankwolfesolver/-/compare/0.1.0...0.2.0
