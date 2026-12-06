@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `intMaxThread` follows the convention of `ThinComputeInterface`: 1, the
+  default, runs the linear minimization oracles one after the other, k > 1
+  on k threads, as before, and 0 on one thread per core, where it was
+  sequential
+
 - the makefiles give the shared library of the module by default, a DLL on
   Windows, as CMake does, and its objects with `SMSppSTATIC` [see
   `lib/makefile-shared` of SMS++]

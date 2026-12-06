@@ -1711,8 +1711,10 @@ void FrankWolfeSolver::run_LMOs( bool changedvars )
   catch( ... ) { d.excp = std::current_exception(); }
   };
 
- // sequential path (intMaxThread <= 1 or a single sub-Block)
- if( ( f_max_thread <= 1 ) || ( f_nsb <= 1 ) ) {
+ // sequential path (intMaxThread 1 or a single sub-Block); 0 is one
+ // thread per core [see ThinComputeInterface::max_thread()]
+ const int maxth = max_thread( f_max_thread );
+ if( ( maxth <= 1 ) || ( f_nsb <= 1 ) ) {
   for( auto & d : v_sb )
    run_one( d );
   }
@@ -1733,7 +1735,7 @@ void FrankWolfeSolver::run_LMOs( bool changedvars )
     }
    };
 
-  int nthreads = std::min< int >( f_max_thread , int( f_nsb ) );
+  int nthreads = std::min< int >( maxth , int( f_nsb ) );
   std::vector< std::thread > pool;
   pool.reserve( nthreads - 1 );
   for( int t = 1 ; t < nthreads ; ++t )
