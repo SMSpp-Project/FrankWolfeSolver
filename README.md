@@ -93,7 +93,8 @@ integer points stay global minima even on the boundary of the polyhedron,
 where the non-integer points are penalised most; between one run of
 Frank-Wolfe and the next the exponents change, those of the active rows with
 fractional variables going to 0, and each run stops as soon as rounding the
-iterate, or the vertex the oracle gives, is feasible.
+iterate, or the vertex the oracle gives, is feasible. A `Block` with a
+`ConeConstraint` is refused, the linear relaxation having no room for it.
 
 
 ## Getting started

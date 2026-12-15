@@ -28,6 +28,8 @@
 #include <cmath>
 
 #include "AbstractBlock.h"
+#include "BlockInspection.h"
+#include "ConeConstraint.h"
 #include "LinearFunction.h"
 #include "Modification.h"
 #include "FrankWolfeSolver.h"
@@ -123,6 +125,31 @@ void fold_objectives( AbstractBlock * copy )
 
 /*--------------------------------------------------------------------------*/
 
+// a nonempty group of ConeConstraint in the tree of b refused by name: the
+// copy holds it empty [see AbstractBlock::mirror()], and an oracle over the
+// polyhedron without the cones is no oracle of the Block
+void refuse_cones( const Block * b )
+{
+ auto check = [ b ]( const Vec_Group & groups ) {
+  for( const auto & group : groups )
+   if( group && group->get_num_elements() &&
+       ( inspection::cone_kind_of( *group ) >= 0 ) )
+    throw( std::invalid_argument( "IntegralityBarrierSolver::build: the "
+				  "Block" + ( b->name().empty() ? "" : " " +
+					       b->name() ) + " holds a " +
+				  static_cast< const ConeConstraint * >(
+				   group->get_Constraint( 0 ) )->cone_name()
+				  + ", which the linear relaxation the "
+				  "oracle solves cannot hold" ) );
+  };
+ check( b->get_static_constraint_groups() );
+ check( b->get_dynamic_constraint_groups() );
+ for( auto sub : b->get_nested_Blocks() )
+  refuse_cones( sub );
+ }
+
+/*--------------------------------------------------------------------------*/
+
 // the ComputeConfig of the file fn, if any, given to the Solver s
 void apply_cfg( Solver * s , const std::string & fn )
 {
@@ -171,6 +198,8 @@ void IntegralityBarrierSolver::build( void )
   throw( std::invalid_argument( "IntegralityBarrierSolver::build: no "
 				"BlockSolverConfig of the oracle "
 				"[strLMOBSCfg]" ) );
+
+ refuse_cones( f_Block );
 
  // the father, whose only sub-Block is the abstract copy of the Block and
  // whose Objective is the function of the copy: nothing of what follows

@@ -22,6 +22,10 @@ have to be refused. The same holds with the aggregate piece of
 and with the best bound found so far (`intFWBestLB`), alone and together. The last run then changes the
 costs of a sub-`Block` and solves again.
 
+`IntegralityBarrierSolver` has to refuse a `Block` holding a
+`SOConeConstraint`, in it and in a sub-`Block`, with a message naming the
+second-order cone.
+
 The exit code is 0 when every check passes, printing `All tests passed!!`, and
 1 otherwise. The `makefile` builds the executable including the
 `FrankWolfeSolver` module and the core SMS++ library.

@@ -71,6 +71,7 @@
 
 #include "AbstractBlock.h"
 #include "BoxSolver.h"
+#include "ConeConstraint.h"
 #include "DQuadFunction.h"
 #include "FakeSolver.h"
 #include "FRealObjective.h"
@@ -852,6 +853,80 @@ bool check_barrier_function( void )
  return( ok );
  }
 
+/*--------------------------------------------------------------------------*/
+/// IntegralityBarrierSolver refuses a Block with a cone, in it or in a
+/// sub-Block, naming the cone: the copy its oracle works on would hold the
+/// group empty [see AbstractBlock::mirror()]
+
+bool check_ibs_refuses_cones( void )
+{
+ bool ok = true;
+ auto report = [ & ]( bool cond , const std::string & what ) {
+  std::cout << std::left << std::setw( 60 ) << what
+            << ( cond ? "  OK" : "  KO" ) << std::endl;
+  ok &= cond;
+  };
+
+ // x0 integer and x1 in [ -1 , 1 ], x0 >= | x1 | as a second-order cone,
+ // min x0
+ auto fill = []( AbstractBlock * b ) {
+  auto x = new std::vector< ColVariable >( 2 );
+  ( *x )[ 0 ].set_type( ColVariable::kInteger );
+  b->add_static_variable( *x , "x" );
+  auto box = new std::vector< BoxConstraint >( 2 );
+  for( int i = 0 ; i < 2 ; ++i ) {
+   ( *box )[ i ].set_variable( & ( *x )[ i ] );
+   ( *box )[ i ].set_lhs( -1 );
+   ( *box )[ i ].set_rhs( 1 );
+   }
+  b->add_static_constraint( *box , "box" );
+  auto soc = new std::vector< SOConeConstraint >( 1 );
+  ( *soc )[ 0 ].set_affine_map( { & ( *x )[ 0 ] , & ( *x )[ 1 ] } ,
+				{ { 0 , 0 , 1 } , { 1 , 1 , 1 } } , 2 , {} ,
+				eNoMod );
+  b->add_static_constraint( *soc , "soc" );
+  LinearFunction::v_coeff_pair cost = { { & ( *x )[ 0 ] , 1 } };
+  auto obj = new FRealObjective( b , new LinearFunction( std::move( cost ) ) );
+  obj->set_sense( Objective::eMin , eNoMod );
+  b->set_objective( obj );
+  };
+
+ auto refused = [ & ]( Block * b , const std::string & what ) {
+  auto ibs = Solver::new_Solver( "IntegralityBarrierSolver" );
+  b->register_Solver( ibs );
+  // the refusal comes before the file is read
+  ibs->set_par( ibs->str_par_str2idx( "strLMOBSCfg" ) ,
+		std::string( "LMOBSCfg.txt" ) );
+  std::string msg;
+  try {
+   ibs->compute( false );
+   }
+  catch( std::invalid_argument & e ) {
+   msg = e.what();
+   }
+  report( msg.find( "second-order cone" ) != std::string::npos ,
+	  what + ": compute() refuses the cone" );
+  b->unregister_Solver( ibs , true );
+  };
+
+ auto b = new AbstractBlock();
+ fill( b );
+ refused( b , "IntegralityBarrierSolver, a cone in the Block" );
+ delete b;
+
+ auto father = new AbstractBlock();
+ auto sb = new AbstractBlock( father );
+ fill( sb );
+ father->add_nested_Block( sb );
+ auto fobj = new FRealObjective( father , new LinearFunction() );
+ fobj->set_sense( Objective::eMin , eNoMod );
+ father->set_objective( fobj );
+ refused( father , "IntegralityBarrierSolver, a cone in a sub-Block" );
+ delete father;
+
+ return( ok );
+ }
+
 }  // namespace
 
 /*--------------------------------------------------------------------------*/
@@ -955,6 +1030,7 @@ int main( void )
  all &= check_fixed_step();
  all &= check_primal_dual();
  all &= check_barrier_function();
+ all &= check_ibs_refuses_cones();
 
  std::cout << ( all ? "All tests passed!!" : "Some test FAILED!!" )
            << std::endl;

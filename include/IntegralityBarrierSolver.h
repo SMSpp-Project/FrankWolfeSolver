@@ -76,7 +76,11 @@ namespace SMSpp_di_unipi_it
  * Solver registered to it, and the copy is made again at the compute()
  * after any Modification of the Block. The point found is mapped back to
  * the Block, and kept only if it is feasible there too, the copy being a
- * relaxation of the Block if mirror() could not reproduce all of it. Then:
+ * relaxation of the Block if mirror() could not reproduce all of it. A
+ * nonempty group of ConeConstraint, in the Block or in any of its
+ * sub-Block, is refused instead (std::invalid_argument naming the cone):
+ * the copy holds it empty, and the oracle would solve the linear
+ * relaxation without the cones. Then:
  *
  * - where each run of Frank-Wolfe starts from is what intInitPoint of the
  *   FrankWolfeSolver says: with eInitBlock (and AlgVanilla) the starting
