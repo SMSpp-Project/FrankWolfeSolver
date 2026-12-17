@@ -4,7 +4,7 @@
 /** @file
  * Implementation of the FrankWolfeSolver class.
  *
- * Implements the vanilla, Away-step and Blended-Pairwise Frank-Wolfe loops,
+ * Implements the vanilla, Away-step and Pairwise Frank-Wolfe loops,
  * the two-problems value bookkeeping (intCvxComb) and the lazy handling of
  * Modification coming from the sub-Block (intHandleMod). See the class
  * documentation and FrankWolfeSolver/frank-wolfe-design.md.
@@ -2614,7 +2614,7 @@ int FrankWolfeSolver::compute_vanilla( bool changedvars )
 
 int FrankWolfeSolver::compute_active_set( bool changedvars )
 {
- // Away-step Frank-Wolfe (AlgAwayStep) and Blended Pairwise / Pairwise CG
+ // Away-step Frank-Wolfe (AlgAwayStep) and Pairwise Frank-Wolfe
  // (AlgBPCG), both maintaining an active set x = sum_i lambda_i atom_i.
 
  const bool pairwise = ( f_algorithm == AlgBPCG );

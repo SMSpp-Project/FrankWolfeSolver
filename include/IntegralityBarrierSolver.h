@@ -105,7 +105,38 @@ namespace SMSpp_di_unipi_it
  * slack exceeds dblYLevel, the largest step along the projected gradient of
  * the function with respect to y that keeps y in [ 0 , 1 ], and sets to 0
  * the exponent of every active row (slack 0) that has a fractional
- * Variable, whose slack is then no longer looked at.
+ * Variable, whose slack is then no longer looked at. In formulae, with
+ * \f$ \nabla_y f \f$ the gradient of the function with respect to y at
+ * the last iterate [see IntegralityBarrierFunction::get_y_gradient()], its
+ * non-finite components taken as 0, and \f$ s_k \f$ the normalised slack
+ * of row k, the direction is
+ * \f[
+ *  d_k = \left\{ \begin{array}{ll}
+ *   0 & \mbox{if } ( y_k \leq 0 \mbox{ and } g_k < 0 ) \mbox{ or }
+ *                  ( y_k \geq 1 \mbox{ and } g_k > 0 ) \\
+ *   g_k & \mbox{otherwise}
+ *  \end{array} \right. \quad , \quad
+ *  g = \nabla_y f / \| \nabla_y f \|
+ * \f]
+ * the step is the largest \f$ \tau \in \{ 0.01 , 0.02 , \ldots , 1 \}
+ * \f$ with \f$ y + \tau d \in [ 0 , 1 ]^m \f$ (0 if there is none),
+ * and then \f$ y_k \leftarrow y_k + \tau d_k \f$ for each k with
+ * \f$ s_k > \f$ dblYLevel, while \f$ y_k \leftarrow 0 \f$ for each k
+ * with \f$ | s_k | \leq 10^{-9} \f$ whose row has an integer Variable
+ * farther than \f$ 10^{-9} \f$ from an integer value. Since
+ * \f$ \nabla_y f \geq 0 \f$ (\f$ \ln \sigma_k \leq 0 \f$), the
+ * step makes the barrier of the rows with a large slack stronger. This rule
+ * is our construction, a heuristic without a convergence argument.
+ *
+ * The heuristic as a whole is our construction [see
+ * IntegralityBarrierFunction.h for where it comes from], and the runs of
+ * Frank-Wolfe are the method of
+ *
+ *  M. Frank, P. Wolfe "An algorithm for quadratic programming" Naval
+ *  Research Logistics Quarterly 3(1-2), 95-110, 1956
+ *
+ * on a function that is not convex, so that each run stops at best at a
+ * stationary point.
  *
  * If the Block has sub-Block, the linear terms of their Objective are
  * moved, in the copy, into the Objective of the copy itself, which is the
@@ -162,11 +193,15 @@ class IntegralityBarrierSolver : public Solver
 				  * Default 0.9. */
   dblX0Step ,                    ///< how far x0 is moved to the iterate
                                  /**< After each run of Frank-Wolfe the
-				  * starting point becomes ( 1 - dblX0Step )
-				  * x0 + dblX0Step x. Default 0. */
+				  * starting point becomes \f$ ( 1 - \beta )
+				  * x^0 + \beta x \f$, with \f$ \beta \f$
+				  * = dblX0Step and \f$ x \f$ the last
+				  * iterate. Default 0. */
   dblBarrierEps ,                ///< the epsilon of the function
-                                 /**< The epsilon of the
-				  * IntegralityBarrierFunction. Default
+                                 /**< The \f$ \varepsilon \f$ of the
+				  * IntegralityBarrierFunction, in the
+				  * penalty, in the clamping of the slacks
+				  * and in the denominator. Default
 				  * 1e-8. */
   dblLastAlgParIBSlv             ///< first new double parameter of derived
                                  ///< classes

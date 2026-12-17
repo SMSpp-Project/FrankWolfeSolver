@@ -30,7 +30,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a sub-`Block`, whose copy [see `AbstractBlock::mirror()`] would hold the
   group empty and give the oracle the linear relaxation without the cones
 
+- the documentation of `FrankWolfeSolver` writes its mathematics in LaTeX
+  (the composite objective, (P1) and (P2), the master of `eDirPrimalDual`,
+  the `lambda` of `eRejCorrect`, the bound of `intFWBestLB`, the
+  Gershgorin bound of a negative `dblFWt`) and names the sources: Frank and
+  Wolfe 1956, Jaggi 2013, Guelat and Marcotte 1986, Lacoste-Julien and
+  Jaggi 2015, Tsuji, Tanaka and Pokutta 2022, FrankWolfe.jl, and the drafts
+  of Frangioni and Rinaldi and of Iommazzo, Rinaldi and Frangioni, while the
+  cap of the master of `eDirPrimalDual` by the diameter, its constants of a
+  box and the cap of `intMaxAtoms` are said to be our construction
+
+- the documentation of `IntegralityBarrierFunction` and of
+  `IntegralityBarrierSolver` says that they are our construction, in the
+  line of the constraints-aware reweighted Feasibility Pump of Frangioni,
+  Pan, Traversi and Wolfler Calvo 2021, and gives the rule of `dblYLevel`
+  and the step of `dblX0Step` as formulae
+
 ### Fixed
+
+- the documentation of `intAlgorithm` `AlgBPCG` says what it does, i.e., the
+  pairwise step between the vertex of the oracle and the away atom at every
+  iteration (Lacoste-Julien and Jaggi 2015), where it said the blended
+  pairwise conditional gradient, whose pairwise steps between two atoms are
+  not implemented
+
+- the documentation of `IntegralityBarrierFunction` says that the penalty
+  is smallest, `e^{-1/eps}`, on the integer values, where it said zero
 
 - FrankWolfeSolver stops at its iterate, returning the status of the LMO,
   when an LMO ends with no vertex (say, stopped by its time limit before

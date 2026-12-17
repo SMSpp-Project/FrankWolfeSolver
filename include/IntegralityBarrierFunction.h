@@ -4,12 +4,26 @@
 /** @file
  * Header file for the IntegralityBarrierFunction class, a C05Function whose
  * local minima over the polyhedron of a (mixed-)integer linear program are,
- * hopefully, only its integer points: an integrality penalty, zero exactly
- * on the integer values, divided by a barrier-like product of the slacks of
- * the constraints, which is small on the boundary of the polyhedron, so that
- * the non-integer points of the boundary are penalised far more than those
- * in the interior, while the integer ones, the penalty being zero there,
- * stay global minima even if they lie on the boundary.
+ * hopefully, only its integer points: an integrality penalty, smallest on
+ * the integer values (where it is \f$ e^{-1/\varepsilon} \f$, i.e., 0 in
+ * floating point for the default \f$ \varepsilon \f$), divided by a
+ * barrier-like product of the slacks of the constraints, which is small on
+ * the boundary of the polyhedron, so that the non-integer points of the
+ * boundary are penalised far more than those in the interior, while the
+ * integer ones, the penalty being negligible there, stay global minima even
+ * if they lie on the boundary.
+ *
+ * The function is our construction, in the line of the constraints-aware
+ * reweighting of the Feasibility Pump of
+ *
+ *  A. Frangioni, S. Pan, E. Traversi, R. Wolfler Calvo "A constraints-aware
+ *  Reweighted Feasibility Pump approach" Operations Research Letters 49(5),
+ *  671-675, 2021
+ *
+ * which weighs the integrality penalty of each variable by the slacks of
+ * the rows it appears in; here the weights are powers of the normalised
+ * slacks, and the function is minimized by Frank-Wolfe [see
+ * IntegralityBarrierSolver]. It is not yet published.
  *
  * \author Francesca Demelas \n
  *         Laboratoire d'Informatique de Paris Nord \n
@@ -69,12 +83,14 @@ namespace SMSpp_di_unipi_it
  *                                     \varepsilon } } \f]
  *
  * is a smooth integrality penalty, periodic of period 1, smallest on the
- * integer values and largest on the half-integer ones; the square root
- * makes it go to 0 faster near the integer values. The rows are those of
- * the polyhedron written as \f$ a_k x \geq b_k \f$, each one with its slack
- * \f$ s_k = ( a_k x - b_k ) / n_k \f$, normalised by the largest value
- * \f$ n_k \f$ the slack can take over the bounds of the variables (1 if that
- * is not finite and positive), and
+ * integer values (\f$ e^{-1/\varepsilon} \f$, or \f$
+ * e^{-1/\sqrt{\varepsilon}} \f$ with ePsiSqrt, since \f$ \cos( 2 \pi ( t -
+ * 1/2 ) ) = -1 \f$ exactly there) and largest on the half-integer ones;
+ * the square root makes it go to 0 faster near the integer values. The
+ * rows are those of the polyhedron written as \f$ a_k x \geq b_k \f$,
+ * each one with its slack \f$ s_k = ( a_k x - b_k ) / n_k \f$, normalised
+ * by the largest value \f$ n_k \f$ the slack can take over the bounds of
+ * the variables (1 if that is not finite and positive), and
  *
  *  \f[ \sigma_k( x ) = \min\{ \max\{ s_k , 0 \} + \varepsilon \,,\, 1 \} \f]
  *

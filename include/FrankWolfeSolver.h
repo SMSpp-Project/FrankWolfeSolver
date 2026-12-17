@@ -4,7 +4,39 @@
 /** @file
  * Header file for the FrankWolfeSolver class, a CDASolver implementing
  * Frank-Wolfe (conditional gradient) type algorithms, ported as closely as
- * possible from the Julia package FrankWolfe.jl.
+ * possible from the Julia package FrankWolfe.jl of
+ *
+ *  M. Besancon, A. Carderera, S. Pokutta "FrankWolfe.jl: A High-Performance
+ *  and Flexible Toolbox for Frank-Wolfe Algorithms and Conditional
+ *  Gradients" INFORMS Journal on Computing 34(5), 2611-2620, 2022
+ *
+ * The method is that of
+ *
+ *  M. Frank, P. Wolfe "An algorithm for quadratic programming" Naval
+ *  Research Logistics Quarterly 3(1-2), 95-110, 1956
+ *
+ * whose \f$ O( 1 / k ) \f$ rate with the open-loop step \f$ 2 / ( k + 2 )
+ * \f$ is proven in
+ *
+ *  M. Jaggi "Revisiting Frank-Wolfe: Projection-Free Sparse Convex
+ *  Optimization" Proceedings of ICML 2013, PMLR 28(1), 427-435
+ *
+ * and the two active-set variants [see intAlgorithm] are the away-step
+ * method, analysed in
+ *
+ *  J. Guelat, P. Marcotte "Some comments on Wolfe's 'away step'"
+ *  Mathematical Programming 35(1), 110-119, 1986
+ *
+ * and the pairwise Frank-Wolfe method of Lacoste-Julien and Jaggi [see
+ * intAlgorithm], whose value AlgBPCG is named after the blended pairwise
+ * conditional gradient of
+ *
+ *  K. Tsuji, K. Tanaka, S. Pokutta "Pairwise Conditional Gradients without
+ *  Swap Steps and Sparser Kernel Herding" Proceedings of ICML 2022
+ *
+ * although the latter never takes that step, and its pairwise steps between
+ * two atoms are not implemented
+ *
  *
  * FrankWolfeSolver attaches to a "father" Block having:
  *
@@ -112,7 +144,9 @@
  * keeps a fraction \f$ \eta \f$ of a bound on the distance from the
  * optimum, which is what gives the \f$ O( 1 / k ) \f$ rate of the
  * by-the-book method to the bundle directions too (the single-shot bundle
- * Frank-Wolfe method of Iommazzo, Rinaldi and Frangioni). The test costs
+ * Frank-Wolfe method of a draft of G. Iommazzo, F. Rinaldi and A. Frangioni,
+ * not yet published, of which eDirAggregate, eDirPrimalDual, eRejCorrect
+ * and intFWBestLB are refinements too). The test costs
  * nothing when it passes and one call to the oracle when it fails. When the
  * refused direction still decreases the function, intFWOnReject can replace
  * it with the combination of it and of the gradient that the test is known
@@ -187,19 +221,21 @@ namespace SMSpp_di_unipi_it {
 /** The FrankWolfeSolver class derives from CDASolver and implements the
  * Frank-Wolfe (conditional gradient) family of algorithms, ported from the
  * Julia package FrankWolfe.jl: the "vanilla" Frank-Wolfe algorithm and the
- * two active-set variants, Away-step and Blended Pairwise [see intAlgorithm],
+ * two active-set variants, Away-step and Pairwise [see intAlgorithm],
  * all three taking the direction selected by intFWDirection.
  *
  * The solver minimizes the "composite" objective
- *
- *     F(x) = f_father(x) + sum_j h_j(x_j) ,
- *            h_j(y) = alpha * <c_j,y> + beta * q_j(y)
- *
- * over X = prod_j conv(X_j), the product of the convex hulls of the sub-Block
- * feasible regions, where f_father is the father Block C05Function (linearized
- * each iteration) and h_j is the part of sub-Block j's objective kept exactly
- * in its oracle (c_j, q_j being its original linear and quadratic terms). The
- * pair (alpha,beta) is selected by intLMOObj; see that parameter.
+ * \f[
+ *  F( x ) = f( x ) + \sum_j h_j( x_j ) \quad , \quad
+ *  h_j( y ) = \alpha \, c_j y + \beta \, q_j( y )
+ * \f]
+ * over \f$ X = \prod_j \mathrm{conv}( X_j ) \f$, the product of the convex
+ * hulls of the sub-Block feasible regions, where \f$ f \f$ is the
+ * C05Function of the father Block (linearized at each iteration) and
+ * \f$ h_j \f$ is the part of the objective of the sub-Block j kept exactly
+ * in its oracle, \f$ c_j \f$ and \f$ q_j \f$ being its original linear and
+ * quadratic terms. The pair \f$ ( \alpha , \beta ) \f$ is selected by
+ * intLMOObj; see that parameter.
  *
  * TWO PROBLEMS AT NO EXTRA COST (intCvxComb)
  *
@@ -207,39 +243,50 @@ namespace SMSpp_di_unipi_it {
  * algorithmic parameter (intCvxComb) and at essentially no extra cost, it can
  * solve either of two distinct problems over the same feasible set X:
  *
- *   (P1)  min_{x in X}  f_father(x) + sum_j h_j(x_j)
+ * \f[
+ *  ( P1 ) \quad \min \Bigl\{ f( x ) + \sum_j h_j( x_j ) \; : \;
+ *                           x \in X \Bigr\}
+ * \f]
+ * \f[
+ *  ( P2 ) \quad \min \Bigl\{ f\Bigl( \sum_k \lambda_k v^k \Bigr)
+ *   + \sum_j \sum_k \lambda_k h_j( v^k_j ) \; : \; \lambda \geq 0 \; , \;
+ *   \sum_k \lambda_k = 1 \Bigr\}
+ * \f]
+ * where the \f$ v^k \f$ are vertices of X (the oracle outputs) and
+ * \f$ \lambda \f$ is a convex combination. (P1) evaluates each sub-Block
+ * cost \f$ h_j \f$ at the (generally fractional) iterate \f$ x_j \f$; (P2)
+ * accounts it as the convex combination of the vertex costs, i.e., it
+ * replaces \f$ h_j \f$ by its convex envelope over the vertices.
  *
- *   (P2)  min_{lambda}  f_father( sum_k lambda_k v_k )
- *                       + sum_j sum_k lambda_k^j h_j(v_k^j)
- *
- * where the v_k are vertices of X (the oracle outputs) and lambda is a convex
- * combination. (P1) evaluates each sub-Block cost h_j at the (generally
- * fractional) iterate x_j; (P2) accounts it as the convex combination of the
- * vertex costs, i.e. it replaces h_j by its convex envelope over the vertices.
- *
- * Let f_1, f_2 be the two objectives as functions of x in X: they agree on the
- * vertices of X (where the convex combination is trivial) and, by convexity of
- * h_j (Jensen), f_2(x) >= f_1(x) inside X, with f_2 the convex envelope of
- * f_1. Hence val(P2) >= val(P1): (P2) is the *stronger* relaxation. They
- * coincide when all h_j are affine, but not only then: for any convex h_j
- * they also coincide when each X_j is convex.
+ * Let \f$ F_1 \f$ and \f$ F_2 \f$ be the two objectives as functions of
+ * \f$ x \in X \f$: they agree on the vertices of X (where the convex
+ * combination is trivial) and, by convexity of \f$ h_j \f$ (Jensen's
+ * inequality \f$ \sum_k \lambda_k h_j( v^k_j ) \geq h_j( \sum_k \lambda_k
+ * v^k_j ) \f$), \f$ F_2( x ) \geq F_1( x ) \f$ inside X, \f$ F_2 \f$ being
+ * the convex envelope of \f$ F_1 \f$. Hence the value of (P2) is at least
+ * that of (P1): (P2) is the *stronger* relaxation. They coincide when all
+ * \f$ h_j \f$ are affine, but not only then: for any convex \f$ h_j \f$
+ * they also coincide when each \f$ X_j \f$ is convex.
  *
  * (P2) is precisely the Dantzig-Wolfe / simplicial-decomposition bound: FW
  * generates the columns (sub-Block vertices) and the master recombines them
- * with their true costs. When conv(X_j) is the convex hull of the integer
- * solutions of a sub-Block and h_j is a convex-quadratic cost, (P2) is exactly
- * the value of the perspective reformulation / perspective-cut (P/C) bound of
- * that sub-Block -- so the solver can be used as a decomposition alternative
- * to an explicit DW / P-C reformulation.
+ * with their true costs. When \f$ \mathrm{conv}( X_j ) \f$ is the convex
+ * hull of the integer solutions of a sub-Block and \f$ h_j \f$ is a
+ * convex-quadratic cost, (P2) is exactly the value of the perspective
+ * reformulation / perspective-cut (P/C) bound of that sub-Block, so that the
+ * solver can be used as a decomposition alternative to an explicit DW / P-C
+ * reformulation.
  *
- * What makes it free: the oracle (LMO) is *identical* in the two modes -- it
- * always returns vertices accounting for the exact h_j. Only the
- * value/gap/line-search bookkeeping differs. In (P2) the sub-Block term is the
- * convex combination of vertex costs, which is *linear* in the step gamma (in
- * the active-set variants it is just sum_i lambda_i c_i, a quantity already
- * cached per atom), so the exact line search reduces to the father-only
- * quadratic case; in (P1) the sub-Block term is h_j(x_j(gamma)), nonlinear in
- * gamma when h_j is nonlinear. Because the *iterates* are driven by the line
+ * What makes it free: the oracle (LMO) is *identical* in the two modes, as
+ * it always returns vertices accounting for the exact \f$ h_j \f$. Only the
+ * value/gap/line-search bookkeeping differs. In (P2) the sub-Block term is
+ * the convex combination of vertex costs, which is *linear* in the step
+ * \f$ \gamma \f$ (in the active-set variants it is just \f$ \sum_i
+ * \lambda_i c_i \f$, \f$ c_i \f$ being the cost of the atom i, a quantity
+ * already cached per atom), so the exact line search reduces to the
+ * father-only quadratic case; in (P1) the sub-Block term is
+ * \f$ h_j( x_j( \gamma ) ) \f$, nonlinear in \f$ \gamma \f$ when
+ * \f$ h_j \f$ is nonlinear. Because the *iterates* are driven by the line
  * search, the two modes follow different trajectories and converge to the two
  * different optima -- it is not a mere change of the reported value.
  *
@@ -265,16 +312,24 @@ class FrankWolfeSolver : public CDASolver
 
  /// how the sub-Block objectives enter the problem (value of int_FWSlv_LMOObj)
  enum lmo_obj_type {
-  LMOLinear = 0 ,  ///< (alpha,beta)=(0,0): oracle min <g_j,v_j>; pure LP/MILP
-  LMOQuad   = 1 ,  ///< (alpha,beta)=(0,1): oracle min <g_j,v_j> + q_j(v_j)
-  LMOFull   = 2    ///< (alpha,beta)=(1,1): oracle min <c_j+g_j,v_j> + q_j(v_j)
+  LMOLinear = 0 ,  ///< \f$ ( \alpha , \beta ) = ( 0 , 0 ) \f$
+                   /**< the oracle minimizes \f$ g_j v_j \f$, \f$ g_j \f$
+                    * being the gradient of \f$ f \f$ w.r.t. \f$ x_j \f$:
+                    * a pure LP/MILP */
+  LMOQuad   = 1 ,  ///< \f$ ( \alpha , \beta ) = ( 0 , 1 ) \f$
+                   /**< the oracle minimizes
+                    * \f$ g_j v_j + q_j( v_j ) \f$ */
+  LMOFull   = 2    ///< \f$ ( \alpha , \beta ) = ( 1 , 1 ) \f$
+                   /**< the oracle minimizes
+                    * \f$ ( c_j + g_j ) v_j + q_j( v_j ) \f$ */
   };
 
  /// which line search to use (value of int_FWSlv_LineSearch)
  enum line_search_type {
   LSAuto     = 0 , ///< exact if the father objective is quadratic, else
                    ///< agnostic
-  LSAgnostic = 1 , ///< the open-loop 2/(t+2) rule
+  LSAgnostic = 1 , ///< the open-loop rule \f$ \gamma = 2 / ( k + 2 ) \f$
+                   ///< at iteration k [Jaggi 2013]
   LSExact    = 2 , ///< exact line search (needs a quadratic total objective)
   LSFixed    = 3   ///< the fixed step dblFWStep
   };
@@ -313,8 +368,8 @@ class FrankWolfeSolver : public CDASolver
  enum algo_type {
   AlgVanilla  = 0 , ///< vanilla Frank-Wolfe (no active set)
   AlgAwayStep = 1 , ///< Away-step Frank-Wolfe (with active set)
-  AlgBPCG     = 2   ///< Blended Pairwise Conditional Gradient (with active
-                    ///< set)
+  AlgBPCG     = 2   ///< pairwise steps between the oracle vertex and the
+                    ///< away atom (with active set) [see intAlgorithm]
   };
 
  /// how the sub-Block objective is accounted in the value (value of
@@ -324,7 +379,7 @@ class FrankWolfeSolver : public CDASolver
   * discussion. The two coincide when the sub-Block objectives are linear. */
  enum cvx_comb_type {
   eObjAtX     = 0 , ///< sub-Block cost evaluated at the (fractional) iterate
-                    ///< x_j
+                    ///< \f$ x_j \f$
   eObjCvxComb = 1   ///< sub-Block cost as the convex combination of vertex
                     ///< costs
   };
@@ -378,7 +433,29 @@ class FrankWolfeSolver : public CDASolver
   intAlgorithm ,
   ///< which Frank-Wolfe variant to run
   /**< One of the algo_type values: AlgVanilla (default), AlgAwayStep,
-   * AlgBPCG. */
+   * AlgBPCG. The vanilla method moves from \f$ x \f$ towards the vertex
+   * \f$ w \f$ of the oracle, \f$ x \leftarrow x + \gamma ( w - x ) \f$.
+   * The other two keep \f$ x = \sum_{a \in S} \lambda_a a \f$ as a convex
+   * combination of an active set S of vertices (the atoms), and may also
+   * take weight away from the atom \f$ a^- \in S \f$ that is worst for the
+   * gradient g, i.e., the one maximizing \f$ g a \f$: AlgAwayStep takes
+   * either the step towards w, \f$ \gamma \in [ 0 , 1 ] \f$, or the away
+   * step \f$ x \leftarrow x + \gamma ( x - a^- ) \f$,
+   * \f$ \gamma \in [ 0 , \lambda_{a^-} / ( 1 - \lambda_{a^-} ) ] \f$,
+   * the latter when its gap \f$ g a^- - g x \f$ exceeds the Frank-Wolfe gap
+   * \f$ g x - g w \f$ [Guelat and Marcotte 1986]; AlgBPCG always takes the
+   * pairwise step \f$ x \leftarrow x + \gamma ( w - a^- ) \f$,
+   * \f$ \gamma \in [ 0 , \lambda_{a^-} ] \f$, which moves weight from
+   * \f$ a^- \f$ to w. This is the pairwise Frank-Wolfe step of
+   *
+   *  S. Lacoste-Julien, M. Jaggi "On the Global Linear Convergence of
+   *  Frank-Wolfe Optimization Variants" Advances in Neural Information
+   *  Processing Systems 28, 2015
+   *
+   * which the blended pairwise method [Tsuji, Tanaka and Pokutta 2022; see
+   * the file documentation], after which AlgBPCG is named, never takes: it
+   * chooses at each iteration between the step towards w and a pairwise
+   * step between two atoms of S, and the latter is not implemented here. */
 
   intMaxAtoms ,
   ///< maximum size of the active set (0 = unbounded)
@@ -386,50 +463,60 @@ class FrankWolfeSolver : public CDASolver
    * active set would exceed this size, the least-active atoms (smallest
    * consecutive-active count, ties broken by smallest weight) are merged into
    * a single *aggregate* atom (a convex combination preserving the iterate x).
-   * 0 (the default) means no bound. */
+   * This cap and its rule are a choice of this implementation. 0 (the
+   * default) means no bound. */
 
   intCvxComb ,
   ///< how the sub-Block objective is accounted: which problem to solve
-  /**< Selects how the (kept-exact part of the) sub-Block objective h_j enters
-   * the value/gap/line-search, hence which of two distinct problems the solver
-   * solves over the same feasible set X = prod_j conv(X_j); one of the
-   * cvx_comb_type values:
+  /**< Selects how the (kept-exact part of the) sub-Block objective
+   * \f$ h_j \f$ enters the value/gap/line-search, hence which of two
+   * distinct problems the solver solves over the same feasible set
+   * \f$ X = \prod_j \mathrm{conv}( X_j ) \f$; one of the cvx_comb_type
+   * values:
    *
-   * - eObjAtX: each h_j is taken at the current (in general fractional)
-   *   iterate x_j. The solver minimizes the *genuine* composite objective
-   *       F(x) = f_father(x) + sum_j h_j(x_j)
-   *   over the convex hull X.
+   * - eObjAtX: each \f$ h_j \f$ is taken at the current (in general
+   *   fractional) iterate \f$ x_j \f$. The solver minimizes the *genuine*
+   *   composite objective \f$ F( x ) = f( x ) + \sum_j h_j( x_j ) \f$ over
+   *   the convex hull X, i.e., (P1) of the class documentation.
    *
-   * - eObjCvxComb (default): each h_j is replaced by its *convex envelope*
-   *   over the sub-Block vertices, i.e. the sub-Block cost is accounted as the
-   *   convex combination sum_k lambda_k^j h_j(v_k^j) of the oracle-returned
-   *   vertices (the lambda being the very weights with which the iterate is
-   *   built). This is the Dantzig-Wolfe / "disaggregated" relaxation: when h_j
-   *   is a convex function but conv(X_j) is the convex hull of integer points,
-   *   this is exactly the value that an explicit Dantzig-Wolfe reformulation
-   *   yields, and for a separable convex-quadratic sub-Block cost it coincides
-   *   with the perspective reformulation / perspective-cut (P/C) bound.
+   * - eObjCvxComb (default): each \f$ h_j \f$ is replaced by its *convex
+   *   envelope* over the sub-Block vertices, i.e., the sub-Block cost is
+   *   accounted as the convex combination \f$ \sum_k \lambda_k h_j( v^k_j )
+   *   \f$ of the oracle-returned vertices (the \f$ \lambda \f$ being the
+   *   very weights with which the iterate is built), i.e., (P2). This is
+   *   the Dantzig-Wolfe / "disaggregated" relaxation: when \f$ h_j \f$ is
+   *   a convex function but \f$ \mathrm{conv}( X_j ) \f$ is the convex hull
+   *   of integer points, this is exactly the value that an explicit
+   *   Dantzig-Wolfe reformulation yields, and for a separable
+   *   convex-quadratic sub-Block cost it coincides with the perspective
+   *   reformulation / perspective-cut (P/C) bound.
    *
-   * The two coincide when all sub-Block objectives are linear; they differ
-   * only for nonlinear (e.g. quadratic) h_j, where convexity (Jensen) gives
-   *   sum_k lambda_k h_j(v_k) >= h_j( sum_k lambda_k v_k ) ,
-   * so eObjCvxComb >= eObjAtX, i.e. the DW value is the *stronger* bound.
+   * The two coincide when all sub-Block objectives are linear; they may
+   * differ for nonlinear (e.g., quadratic) \f$ h_j \f$, where convexity
+   * (Jensen's inequality) gives
+   * \f[
+   *  \sum_k \lambda_k h_j( v^k_j ) \geq h_j\Bigl( \sum_k \lambda_k v^k_j
+   *  \Bigr)
+   * \f]
+   * so the value of eObjCvxComb is at least that of eObjAtX, i.e., the DW
+   * value is the *stronger* bound.
    *
    * The remarkable point is that the *oracle is identical* in the two modes
    * (it always returns vertices accounting for the exact sub-Block cost): only
    * the value/gap/line-search bookkeeping differs, and the convex-combination
-   * value is linear in the step gamma (in the active-set variants it is just
-   * sum_i lambda_i c_i, already cached per atom), so it is obtained at no
+   * value is linear in the step \f$ \gamma \f$ (in the active-set variants
+   * it is just \f$ \sum_i \lambda_i c_i \f$, already cached per atom), so it
+   * is obtained at no
    * extra oracle cost. This is the simplicial-decomposition / Dantzig-Wolfe
    * reading of Frank-Wolfe: FW generates the columns (sub-Block vertices) and
    * the master recombines them with their true costs. See the GENERAL NOTES.
    *
    * Implementation note (v1): the exact line search of eObjAtX is currently
    * available only when the sub-Block objectives are linear (where eObjAtX and
-   * eObjCvxComb coincide); for nonlinear h_j the eObjAtX mode falls back to
-   * the agnostic 2/(t+2) rule, so eObjCvxComb (the default) is the mode to use
-   * for nonlinear sub-Block objectives. An exact at-iterate line search for
-   * the nonlinear case is future work. */
+   * eObjCvxComb coincide); for nonlinear \f$ h_j \f$ the eObjAtX mode falls
+   * back to the open-loop rule \f$ 2 / ( k + 2 ) \f$, so eObjCvxComb (the
+   * default) is the mode to use for nonlinear sub-Block objectives. An exact
+   * at-iterate line search for the nonlinear case is future work. */
 
   intHandleMod ,
   ///< how to handle Modification coming from the sub-Block
@@ -493,24 +580,41 @@ class FrankWolfeSolver : public CDASolver
    *   factor and the master chooses the same direction again, so that
    *   without the test the method may stay at the same iterate for good.
    *
-   * - eDirPrimalDual: the primal-dual bundle Frank-Wolfe method, whose
-   *   master problem of the same two pieces minimizes an upper
-   *   bound on the gap the direction gives instead of the stabilized one.
-   *   With a the aggregate, w_a the vertex the oracle has given for it,
-   *   sigma its error at the current iterate x, g the gradient and, for
-   *   the sub-Block j, kappa_j the constant for which
-   *   < a_j , v_j - w_a,j > >= ( kappa_j / 2 ) || v_j - w_a,j ||^2 for
-   *   every v_j of its feasible region and D_j the diameter of that
-   *   region, the master is
-   *
-   *     min { ( 1 - mu ) sigma + < a + mu ( g - a ) , x - w_a >
-   *           + sum_j psi_j( mu || g_j - a_j || ) : mu in [ 0 , 1 ] } ,
-   *
-   *   psi_j( r ) = max { r s - ( kappa_j / 2 ) s^2 : s in [ 0 , D_j ] }
-   *   being r^2 / ( 2 kappa_j ) for r <= kappa_j D_j and linear past it,
-   *   so that each term stays finite as kappa_j goes to 0,
-   *   and mu = 0, i.e. the aggregate alone, gives back the bound it gave
-   *   before: the bound f( x ) - U of the iteration never decreases. The
+   * - eDirPrimalDual: the primal-dual bundle Frank-Wolfe method of the
+   *   draft of Iommazzo, Rinaldi and Frangioni [see the file
+   *   documentation], whose master problem of the same two pieces minimizes
+   *   an upper bound on the gap the direction gives instead of the
+   *   stabilized one. With \f$ a \f$ the aggregate, \f$ w_a \f$ the vertex
+   *   the oracle has given for it, \f$ \sigma \f$ its error at the current
+   *   iterate \f$ x \f$, \f$ g \f$ the gradient and, for the sub-Block j,
+   *   \f$ \kappa_j \f$ the constant for which
+   *   \f[
+   *    a_j ( v_j - w_{a,j} ) \geq \frac{ \kappa_j }{ 2 }
+   *    \| v_j - w_{a,j} \|^2
+   *   \f]
+   *   for every \f$ v_j \f$ of its feasible region, and \f$ D_j \f$ the
+   *   diameter of that region, the master is
+   *   \f[
+   *    \min \Bigl\{ ( 1 - \mu ) \sigma + ( a + \mu ( g - a ) ) ( x - w_a )
+   *     + \sum_j \psi_j( \mu \| g_j - a_j \| ) \; : \;
+   *     \mu \in [ 0 , 1 ] \Bigr\}
+   *   \f]
+   *   with
+   *   \f[
+   *    \psi_j( r ) = \max \Bigl\{ r s - \frac{ \kappa_j }{ 2 } s^2 \; : \;
+   *    s \in [ 0 , D_j ] \Bigr\}
+   *   \f]
+   *   which is \f$ r^2 / ( 2 \kappa_j ) \f$ for \f$ r \leq \kappa_j D_j \f$
+   *   and \f$ r D_j - \kappa_j D_j^2 / 2 \f$ past it, so that each term
+   *   stays finite as \f$ \kappa_j \to 0 \f$; and \f$ \mu = 0 \f$, i.e.,
+   *   the aggregate alone, gives back the bound it gave before: the bound
+   *   \f$ f( x ) - U \f$ of the iteration never decreases. The cap by
+   *   \f$ D_j \f$ and the constants of a box below are our construction,
+   *   the draft giving \f$ \psi_j( r ) = r^2 / ( 2 \kappa_j ) \f$ for a
+   *   strongly convex region (e.g., a ball): the maximum over
+   *   \f$ s \in [ 0 , D_j ] \f$ is still an upper bound, since
+   *   \f$ \| v_j - w_{a,j} \| \leq D_j \f$ for every \f$ v_j \f$ of the
+   *   region. The
    *   step towards the vertex is taken if it passes the test of
    *   dblFWAccept; otherwise intFWOnReject says what is done, and the
    *   direction the oracle is asked with last becomes the aggregate the
@@ -518,11 +622,13 @@ class FrankWolfeSolver : public CDASolver
    *   is (also when the step does not decrease the function, whatever
    *   dblFWAccept), nothing is evaluated anew and the oracle is not asked
    *   again, the refused direction being the aggregate. The constants are
-   *   known for a
-   *   sub-Block whose feasible region is a Euclidean ball of radius R_j,
-   *   where kappa_j = || a_j || / R_j, and for a box, a product of
-   *   intervals [ l_i , u_i ] each with its own constant
-   *   kappa_i = 2 | a_i | / ( u_i - l_i ), a being there the vector the
+   *   known for a sub-Block whose feasible region is a Euclidean ball of
+   *   radius \f$ R_j \f$, where \f$ \kappa_j = \| a_j \| / R_j \f$, and for
+   *   a box, a product of intervals \f$ [ l_i , u_i ] \f$ each with its own
+   *   constant \f$ \kappa_i = 2 | a_i | / ( u_i - l_i ) \f$ (since on an
+   *   interval the vertex \f$ w_i \f$ is the end minimizing \f$ a_i v_i \f$
+   *   and \f$ a_i ( v_i - w_i ) = | a_i | | v_i - w_i | \geq | a_i | ( v_i -
+   *   w_i )^2 / ( u_i - l_i ) \f$), \f$ a \f$ being there the vector the
    *   oracle is given, i.e. the aggregate plus the linear cost of the
    *   sub-Block when intLMOObj is LMOFull. This direction needs every
    *   sub-Block to be one of the two, with no nested Block and an oracle
@@ -533,8 +639,9 @@ class FrankWolfeSolver : public CDASolver
    *   linking function has in the sub-Block and nothing else. It needs
    *   intAlgorithm AlgVanilla. The constants of a box vanish along the
    *   coordinates whose optimal value is inside their interval, the
-   *   gradient being 0 there, and the theory, which asks kappa_j > 0, no
-   *   longer holds: the terms of those coordinates are then linear in mu.
+   *   gradient being 0 there, and the theory, which asks
+   *   \f$ \kappa_j > 0 \f$, no longer holds: the terms of those coordinates
+   *   are then linear in \f$ \mu \f$.
    *
    * The information the second mode uses is the one the method has already
    * paid for: no evaluation is added [see the file documentation for where
@@ -562,11 +669,17 @@ class FrankWolfeSolver : public CDASolver
   ///< what a bundle direction refused by dblFWAccept is replaced by
   /**< One of the reject_type values. With eRejGradient (default) the oracle
    * is asked again with the gradient, i.e. the step is the by-the-book one.
-   * With eRejCorrect, when the refused direction z still decreases the
-   * function (0 < G < eta U, G being the decrease the gradient g promises
-   * towards its vertex and U the bound it gives), the oracle is asked with
-   * the combination ( 1 - lambda ) g + lambda z instead, lambda = ( 1 - eta )
-   * G / ( eta ( U - G ) ), whose step is known to pass the test; when it
+   * With eRejCorrect, when the refused direction \f$ z \f$ still decreases
+   * the function (\f$ 0 < G < \eta U \f$, \f$ G \f$ being the decrease the
+   * gradient \f$ g \f$ promises towards the vertex of \f$ z \f$, \f$ U \f$
+   * the bound \f$ z \f$ gives and \f$ \eta \f$ = dblFWAccept), the oracle is
+   * asked with the combination \f$ ( 1 - \lambda ) g + \lambda z \f$
+   * instead, with
+   * \f[
+   *  \lambda = \frac{ ( 1 - \eta ) G }{ \eta ( U - G ) }
+   * \f]
+   * whose step is known to pass the test (the correction of the draft of
+   * Iommazzo, Rinaldi and Frangioni [see the file documentation]); when it
    * does not decrease the function, the gradient is taken as in the first
    * case. Either way the cost is one more call to the oracle, and no further
    * master problem. With eRejStay, only under eDirPrimalDual, no step is
@@ -575,13 +688,14 @@ class FrankWolfeSolver : public CDASolver
 
   intFWBestLB ,
   ///< whether the best bound found so far replaces the one of the iteration
-  /**< With 0 (default) the stopping test and the test of dblFWAccept use the
-   * bound U the direction of the current iteration gives. With 1 they use
-   * U' = f( x ) - f_lb, f_lb being the best lower bound on the optimum found
-   * so far in this compute(), i.e. the largest f( x_k ) - U_k (the smallest
-   * upper bound, for a maximization): U' <= U, so that the test accepts at
-   * least the directions it accepted before and the method may stop sooner,
-   * and get_lb() reports f_lb. */
+  /**< With 0 (default) the stopping test and the test of dblFWAccept use
+   * the bound \f$ U \f$ the direction of the current iteration gives. With 1
+   * they use \f$ U' = f( x ) - f_{lb} \f$, \f$ f_{lb} = \max_h \{ f( x^h ) -
+   * U^h \} \f$ being the best lower bound on the optimum found so far in
+   * this compute() (the smallest upper bound, for a maximization):
+   * \f$ U' \leq U \f$, so that the test accepts at least the directions it
+   * accepted before and the method may stop sooner, and get_lb() reports
+   * \f$ f_{lb} \f$. */
 
   intFWCutPolicy ,
   ///< how the pieces of the master problem of eDirBundleMP are chosen
@@ -629,19 +743,24 @@ class FrankWolfeSolver : public CDASolver
    * whatever their linearization errors; the smaller it is, the more those
    * errors matter, and with 0 the direction is the gradient at the current
    * iterate, i.e. the by-the-book method. It has no effect under
-   * eDirGradient. Default 1.    *
+   * eDirGradient. Default 1.
+   *
    * A NEGATIVE value asks for it to be taken from the problem instead: the
-   * coefficient of strong convexity of the father objective, which for a
-   * quadratic one is the smallest eigenvalue of its Hessian, bounded below
-   * by Gershgorin and exact when the objective is diagonal. That coefficient
-   * may well be 0, the objective being convex and not strongly so, and then
-   * there is no stabilization and the direction is the gradient.
-   */
+   * coefficient \f$ \delta \f$ of strong convexity of the father objective,
+   * which for a quadratic one is the smallest eigenvalue of its Hessian
+   * \f$ Q \f$, bounded below by Gershgorin's theorem,
+   * \f$ \delta \geq \min_i \{ Q_{ii} - \sum_{l \neq i} | Q_{il} | \} \f$,
+   * and exact when the objective is diagonal. This is the choice
+   * \f$ t \approx \delta \f$ that the draft of Frangioni and Rinaldi [see
+   * the file documentation] suggests, a heuristic without a proof. That
+   * coefficient may well be 0, the objective being convex and not strongly
+   * so, and then there is no stabilization and the direction is the
+   * gradient. */
 
   dblFWStep ,
   ///< the step of intLineSearch == LSFixed
-  /**< The step gamma in ( 0 , 1 ] that intLineSearch == LSFixed takes at
-   * every iteration. Default 0.75. */
+  /**< The step \f$ \gamma \in ( 0 , 1 ] \f$ that intLineSearch == LSFixed
+   * takes at every iteration. Default 0.75. */
 
   dblFWAccept ,
   ///< the fraction of the bound a step of a bundle direction has to keep
@@ -1076,7 +1195,7 @@ class FrankWolfeSolver : public CDASolver
  /// vanilla Frank-Wolfe loop (no active set)
  int compute_vanilla( bool changedvars );
 
- /// Away-step / Blended-Pairwise loop (with active set)
+ /// Away-step / Pairwise loop (with active set)
  int compute_active_set( bool changedvars );
 
  /// run all handlers of the given event type and return the decisive action
