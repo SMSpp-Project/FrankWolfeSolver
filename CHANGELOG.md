@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- the Doxygen of `IntegralityBarrierFunction` says that the square root
+  of `intPsi` 1 makes the barrier larger near the integer values, not
+  smaller
+
 - the documentation of `intAlgorithm` `AlgBPCG` says what it does, i.e., the
   pairwise step between the vertex of the oracle and the away atom at every
   iteration (Lacoste-Julien and Jaggi 2015), where it said the blended

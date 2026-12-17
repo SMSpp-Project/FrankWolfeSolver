@@ -86,7 +86,8 @@ namespace SMSpp_di_unipi_it
  * integer values (\f$ e^{-1/\varepsilon} \f$, or \f$
  * e^{-1/\sqrt{\varepsilon}} \f$ with ePsiSqrt, since \f$ \cos( 2 \pi ( t -
  * 1/2 ) ) = -1 \f$ exactly there) and largest on the half-integer ones;
- * the square root makes it go to 0 faster near the integer values. The
+ * the square root makes it larger, and less flat, within about 1/4 of the
+ * integer values (where the argument of the root is below 1). The
  * rows are those of the polyhedron written as \f$ a_k x \geq b_k \f$,
  * each one with its slack \f$ s_k = ( a_k x - b_k ) / n_k \f$, normalised
  * by the largest value \f$ n_k \f$ the slack can take over the bounds of
