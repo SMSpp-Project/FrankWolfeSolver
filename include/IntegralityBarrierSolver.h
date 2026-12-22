@@ -257,6 +257,9 @@ class IntegralityBarrierSolver : public Solver
  void set_par( idx_type par , std::string && value ) override;
 
  using Solver::set_par;
+ using Solver::get_int_par;
+ using Solver::get_dbl_par;
+ using Solver::get_str_par;
 
  [[nodiscard]] idx_type get_num_int_par( void ) const override {
   return( idx_type( intLastAlgParIBSlv ) );

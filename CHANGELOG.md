@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `FrankWolfeSolver` and `IntegralityBarrierSolver` keep in view the
+  `get_*_par()` by name, which those by index they redefine hid when the
+  class is the static type of the call; the `using` of the `set_par()` of
+  `FrankWolfeSolver` names its direct base `CDASolver`
+
 - the Doxygen of `IntegralityBarrierFunction` says that the square root
   of `intPsi` 1 makes the barrier larger near the integer values, not
   smaller
