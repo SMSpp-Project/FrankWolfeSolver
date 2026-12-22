@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Pan, Traversi and Wolfler Calvo 2021, and gives the rule of `dblYLevel`
   and the step of `dblX0Step` as formulae
 
+- the test of a change of the Function of an `FRowConstraint` that cannot
+  tighten it reads the ends of the interval of the change
+  (`FunctionMod::shift_lower()`, `shift_upper()`), which say the same as
+  `shift()` when no interval is given, and no longer re-checks the atoms
+  after a change by 0
+
 ### Fixed
 
 - the Doxygen of `IntegralityBarrierFunction` says that the square root
