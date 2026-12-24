@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- the active lock on the queue of the `Modification` that
+  `process_modifications()` takes is given back also when the processing
+  under it throws, by a scoped lock, while it was left held and every later
+  `add_Modification()` spun forever
+
 - `FrankWolfeSolver` and `IntegralityBarrierSolver` keep in view the
   `get_*_par()` by name, which those by index they redefine hid when the
   class is the static type of the call; the `using` of the `set_par()` of

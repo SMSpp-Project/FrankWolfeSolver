@@ -57,6 +57,33 @@
 
 using namespace SMSpp_di_unipi_it;
 
+/*--------------------------------------------------------------------------*/
+
+namespace {
+
+/// a scoped active lock on f_mod_lock
+/** It spins on the flag until it sets it and clears it when it is destroyed,
+ * so that the flag is given back however the scope is left, also by an
+ * exception (say, the std::bad_alloc of a push_back()). */
+
+class ModLock {
+ public:
+  explicit ModLock( std::atomic_flag & flag ) : f_flag( flag ) {
+   while( f_flag.test_and_set( std::memory_order_acquire ) )
+    ;
+   }
+
+  ModLock( const ModLock & ) = delete;
+  ModLock & operator=( const ModLock & ) = delete;
+
+  ~ModLock() { f_flag.clear( std::memory_order_release ); }
+
+ private:
+  std::atomic_flag & f_flag;  ///< the flag that is held
+ };
+
+}  // end( anonymous namespace )
+
 using FunctionValue = Function::FunctionValue;
 
 /*--------------------------------------------------------------------------*/
@@ -1909,12 +1936,12 @@ void FrankWolfeSolver::process_modifications( void )
  // is not inhibited, i.e. between two compute()) and accumulate what changed
  char what = 0;
 
- while( f_mod_lock.test_and_set( std::memory_order_acquire ) )
-  ;
- for( auto & mod : v_mod )
-  what |= guts_of_process_modifications( mod.get() );
- v_mod.clear();
- f_mod_lock.clear( std::memory_order_release );
+ {
+  ModLock lck( f_mod_lock );  // also if the processing throws
+  for( auto & mod : v_mod )
+   what |= guts_of_process_modifications( mod.get() );
+  v_mod.clear();
+  }
 
  if( ! what )
   return;
