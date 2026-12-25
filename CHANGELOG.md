@@ -84,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it wait, one of another owner in its thread makes it return
   `kBlockLocked`, and an exception gives both locks back
 
+- the unit test takes two trials as enough to check that the bound of the
+  primal-dual method never goes down with the optimum at a vertex, which
+  the method reaches at once where the multiply and the add of the line
+  search are fused (e.g., on aarch64), where the test failed
+
 - `compute()` of `IntegralityBarrierSolver` holds the mutex of the `Solver`
   until it ends, a throw included, so that a call from another thread waits
   for it

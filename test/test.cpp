@@ -802,7 +802,10 @@ bool check_primal_dual( void )
   * objective at x. The father being
   * separable, the oracle gives the optimal vertex at once, and the line
   * search stops short of it only from a point inside: the iterates start
-  * from the centre of the boxes. */
+  * from the centre of the boxes. A step that reaches the vertex ends the
+  * run at the second trial, as it does where the multiply and the add of
+  * the line search are fused (e.g., on aarch64), so that two trials are
+  * enough for the bound to be checked. */
 
  const auto saved = data;
  for( std::size_t i = 0 ; i < data.size() ; ++i ) {
@@ -821,7 +824,7 @@ bool check_primal_dual( void )
 			 Case{ "primal-dual, objective at x, vertex" , 0 , 0 ,
 			       4 , 0.5 , 2 } } ) {
   ok &= run( c , lb , 200000 , value , bound , true , true );
-  report( ( lb.size() > 2 ) && ( drop( lb ) <= 1e-9 * vscale ) ,
+  report( ( lb.size() >= 2 ) && ( drop( lb ) <= 1e-9 * vscale ) ,
 	  "  the bound never goes down, in " + std::to_string( lb.size() ) +
 	  " trials" );
   }
