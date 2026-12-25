@@ -50,7 +50,10 @@
  *
  * IntegralityBarrierSolver refuses a Block with a cone, in it or in a
  * sub-Block; its compute(), called while another thread holds the Solver,
- * waits for it, and the refusal leaves the Solver unlocked.
+ * waits for it, and the refusal leaves the Solver unlocked. It also waits
+ * in compute() for a write lock of its Block that another thread holds,
+ * returns kBlockLocked under one of another owner in its thread, and gives
+ * the Block and itself back when it refuses a cone by an exception.
  *
  * The test needs nothing but the core, so that the CI of FrankWolfeSolver
  * builds this module alone.
@@ -69,6 +72,7 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <latch>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -953,6 +957,116 @@ bool check_ibs_refuses_cones( void )
  return( ok );
  }
 
+/*--------------------------------------------------------------------------*/
+/// the lock of the Block in the compute() of IntegralityBarrierSolver, on a
+/// Block with a cone, which compute() refuses by an exception once it has
+/// locked the Block: a write lock of another thread makes it wait, one of
+/// another owner in this thread makes it return kBlockLocked, and the
+/// exception gives the Block and the Solver back
+
+bool check_ibs_lock( void )
+{
+ bool ok = true;
+ auto report = [ & ]( bool cond , const std::string & what ) {
+  std::cout << std::left << std::setw( 60 ) << what
+            << ( cond ? "  OK" : "  KO" ) << std::endl;
+  ok &= cond;
+  };
+
+ // x0 integer and x1 in [ -1 , 1 ], x0 >= | x1 | as a second-order cone,
+ // min x0, as in check_ibs_refuses_cones()
+ auto b = new AbstractBlock();
+ auto x = new std::vector< ColVariable >( 2 );
+ ( *x )[ 0 ].set_type( ColVariable::kInteger );
+ b->add_static_variable( *x , "x" );
+ auto box = new std::vector< BoxConstraint >( 2 );
+ for( int i = 0 ; i < 2 ; ++i ) {
+  ( *box )[ i ].set_variable( & ( *x )[ i ] );
+  ( *box )[ i ].set_lhs( -1 );
+  ( *box )[ i ].set_rhs( 1 );
+  }
+ b->add_static_constraint( *box , "box" );
+ auto soc = new std::vector< SOConeConstraint >( 1 );
+ ( *soc )[ 0 ].set_affine_map( { & ( *x )[ 0 ] , & ( *x )[ 1 ] } ,
+			       { { 0 , 0 , 1 } , { 1 , 1 , 1 } } , 2 , {} ,
+			       eNoMod );
+ b->add_static_constraint( *soc , "soc" );
+ LinearFunction::v_coeff_pair cost = { { & ( *x )[ 0 ] , 1 } };
+ auto obj = new FRealObjective( b , new LinearFunction( std::move( cost ) ) );
+ obj->set_sense( Objective::eMin , eNoMod );
+ b->set_objective( obj );
+
+ auto ibs = Solver::new_Solver( "IntegralityBarrierSolver" );
+ b->register_Solver( ibs );
+ ibs->set_par( ibs->str_par_str2idx( "strLMOBSCfg" ) ,
+	       std::string( "LMOBSCfg.txt" ) );
+ auto refuses = [ & ]( void ) {
+  try {
+   ibs->compute( false );
+   }
+  catch( std::invalid_argument & ) {
+   return( true );
+   }
+  return( false );
+  };
+
+ int other = 0;  // the identity of another owner
+
+ // a write lock of another thread: compute() waits until it is given back
+ {
+  std::latch held( 1 );
+  std::latch release( 1 );
+  std::atomic< bool > done = false;
+  bool locked = false;
+  bool thrown = false;
+  std::thread holder( [ & ]() {
+   locked = b->lock( & other );
+   held.count_down();
+   release.wait();
+   if( locked )
+    b->unlock( & other );
+   } );
+  held.wait();
+  std::thread solver( [ & ]() {
+   thrown = refuses();
+   done = true;
+   } );
+  std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+  const bool waited = ! done;
+  release.count_down();
+  holder.join();
+  solver.join();
+  report( locked && waited && thrown ,
+	  "IntegralityBarrierSolver waits for the lock of a thread" );
+  }
+
+ // a write lock of another owner in this thread
+ const bool locked = b->lock( & other );
+ report( locked && ( ibs->compute( false ) == Solver::kBlockLocked ) ,
+	 "IntegralityBarrierSolver, kBlockLocked under another owner" );
+ if( locked )
+  b->unlock( & other );
+
+ // the exception gives the Block and the Solver back
+ const bool thrown = refuses();
+ const bool free = b->lock( & other );
+ if( free )
+  b->unlock( & other );
+ bool solver_free = false;
+ std::thread t( [ & ]() {
+  solver_free = ibs->try_lock();
+  if( solver_free )
+   ibs->unlock();
+  } );
+ t.join();
+ report( thrown && free && solver_free ,
+	 "IntegralityBarrierSolver, an exception gives both back" );
+
+ b->unregister_Solver( ibs , true );
+ delete b;
+ return( ok );
+ }
+
 }  // namespace
 
 /*--------------------------------------------------------------------------*/
@@ -1057,6 +1171,7 @@ int main( void )
  all &= check_primal_dual();
  all &= check_barrier_function();
  all &= check_ibs_refuses_cones();
+ all &= check_ibs_lock();
 
  std::cout << ( all ? "All tests passed!!" : "Some test FAILED!!" )
            << std::endl;

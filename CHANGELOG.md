@@ -58,6 +58,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `IntegralityBarrierSolver::compute()` `lock()`s the `Block` by a
+  `BlockLock`, unless its identity owns it already, as `Block.h` asks of a `Solver` that writes
+  the `Variable` of its `Block`, while the starting point is written into
+  it, by the `Solver` of `intInitSlvr` which has its identity lent, and its
+  copy is made, and again while the point found is written back, but not
+  while Frank-Wolfe runs on the copy; a write lock of another thread makes
+  it wait, one of another owner in its thread makes it return
+  `kBlockLocked`, and an exception gives both locks back
+
 - `compute()` of `IntegralityBarrierSolver` holds the mutex of the `Solver`
   until it ends, a throw included, so that a call from another thread waits
   for it

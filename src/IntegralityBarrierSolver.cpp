@@ -377,6 +377,16 @@ int IntegralityBarrierSolver::compute( bool changedvars )
  if( ! f_Block )
   throw( std::logic_error( "IntegralityBarrierSolver::compute: no Block" ) );
 
+ // the Block is lock()-ed, unless the identity of this Solver owns it
+ // already, as long as its Variable are written (the starting point) and it
+ // is read (the copy), and given back however this method is left: Frank-
+ // Wolfe runs on the copy, with the Block unlocked, which is locked again to
+ // write the point found back. One that cannot be locked is reported by the
+ // return value
+ BlockLock lck( f_Block , f_id );
+ if( ! lck )
+  return( kBlockLocked );
+
  if( f_rebuild ) {  // the Block has changed altogether
   unbuild();
   f_rebuild = false;
@@ -398,6 +408,14 @@ int IntegralityBarrierSolver::compute( bool changedvars )
     throw( std::invalid_argument( "IntegralityBarrierSolver::compute: no "
 				  "Solver at position intInitSlvr" ) );
    auto s = *std::next( slvrs.begin() , f_init_slvr );
+   // the Block is locked by this Solver, which lends the other one its
+   // identity, given back on every way out of here
+   struct Lend {
+    Solver * solver;
+    void * id;
+    ~Lend() { solver->set_id( id ); }
+    } lend{ s , s->id() };
+   s->set_id( f_id );
    const int st = s->compute( false );
    if( ( st != kOK ) || ( ! s->has_var_solution() ) )
     throw( std::runtime_error(
@@ -415,6 +433,7 @@ int IntegralityBarrierSolver::compute( bool changedvars )
   if( init_x0 || ( f_init_slvr >= 0 ) )  // the values, into the copy
    f_Block->map_forward_solution( f_copy );
   Solution * x0 = f_copy->get_Solution( nullptr , false );
+  lck.unlock();
 
   // Frank-Wolfe stops as soon as the rounding of the vertex the oracle has
   // left in the Variable, or of the iterate, is feasible
@@ -481,6 +500,9 @@ int IntegralityBarrierSolver::compute( bool changedvars )
   // being over, its own coefficients again
   if( f_sol_copy ) {
    f_sol_copy->write( f_copy );
+   BlockLock back( f_Block , f_id );
+   if( ! back )
+    return( kBlockLocked );
    f_Block->map_back_solution( f_copy );
    if( f_Block->is_feasible( true ) ) {
     f_sol = f_Block->get_Solution( nullptr , false );

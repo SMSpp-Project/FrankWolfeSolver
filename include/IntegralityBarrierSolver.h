@@ -308,6 +308,13 @@ class IntegralityBarrierSolver : public Solver
 /*--------------------------------------------------------------------------*/
 /*--------------------- METHODS FOR SOLVING THE MODEL ----------------------*/
 /*--------------------------------------------------------------------------*/
+ /// looks for a feasible point [see the class comments]
+ /** The Block is lock()-ed, unless the identity of the Solver owns it
+  * already [see Block::is_owned_by()], while the starting point is written
+  * into it (the Solver of intInitSlvr having the identity lent) and its
+  * copy is made, and again while the point found is written back, but not
+  * while Frank-Wolfe runs on the copy: kBlockLocked is returned if it
+  * cannot be. */
 
  int compute( bool changedvars = true ) override;
 
