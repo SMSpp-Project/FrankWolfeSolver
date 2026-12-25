@@ -366,6 +366,9 @@ void IntegralityBarrierSolver::update_y( void )
 
 int IntegralityBarrierSolver::compute( bool changedvars )
 {
+ // the mutex is released however compute() ends, a throw included
+ std::lock_guard< Solver > guard( *this );
+
  const auto start = std::chrono::steady_clock::now();
  auto elapsed = [ & ]() {
   return( std::chrono::duration< double >(

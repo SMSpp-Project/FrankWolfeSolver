@@ -48,6 +48,10 @@
  * so that they can be locked again and a change of the costs made
  * before the next compute() is seen by it.
  *
+ * IntegralityBarrierSolver refuses a Block with a cone, in it or in a
+ * sub-Block; its compute(), called while another thread holds the Solver,
+ * waits for it, and the refusal leaves the Solver unlocked.
+ *
  * The test needs nothing but the core, so that the CI of FrankWolfeSolver
  * builds this module alone.
  *
@@ -60,6 +64,8 @@
 /*--------------------------------------------------------------------------*/
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -897,15 +903,35 @@ bool check_ibs_refuses_cones( void )
   // the refusal comes before the file is read
   ibs->set_par( ibs->str_par_str2idx( "strLMOBSCfg" ) ,
 		std::string( "LMOBSCfg.txt" ) );
+  // compute() is called by another thread while this one holds the
+  // Solver, so it waits until it is given back, and once it throws the
+  // Solver is free again
   std::string msg;
-  try {
-   ibs->compute( false );
-   }
-  catch( std::invalid_argument & e ) {
-   msg = e.what();
-   }
+  std::atomic< bool > done = false;
+  ibs->lock();
+  std::thread t( [ & ]() {
+   try {
+    ibs->compute( false );
+    }
+   catch( std::invalid_argument & e ) {
+    msg = e.what();
+    }
+   done = true;
+   } );
+  std::this_thread::sleep_for( std::chrono::milliseconds( 200 ) );
+  const bool waited = ! done;
+  ibs->unlock();
+  t.join();
+  report( waited , what + ": compute() waits for the Solver" );
   report( msg.find( "second-order cone" ) != std::string::npos ,
 	  what + ": compute() refuses the cone" );
+  bool solver_free = false;
+  std::thread u( [ & ]() {
+   if( ( solver_free = ibs->try_lock() ) )
+    ibs->unlock();
+   } );
+  u.join();
+  report( solver_free , what + ": after it the Solver is not locked" );
   b->unregister_Solver( ibs , true );
   };
 

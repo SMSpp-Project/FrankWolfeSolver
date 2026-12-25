@@ -58,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `compute()` of `IntegralityBarrierSolver` holds the mutex of the `Solver`
+  until it ends, a throw included, so that a call from another thread waits
+  for it
+
 - the linear minimization oracles run on the threads that the process can
   create, the calling one included, when it cannot create all of those that
   `intMaxThread` asks for (`std::system_error`); before, the process ended
