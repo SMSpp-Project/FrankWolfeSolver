@@ -105,7 +105,7 @@ These instructions will let you build `FrankWolfeSolver`.
 The module also comes ready-made: on Ubuntu as `libsmspp-frankwolfe-dev`, in
 vcpkg as `smspp[core,frankwolfe]`, and in the other channels that the
 [installation
-guide](https://gitlab.com/smspp/smspp-project/-/wikis/Installing-SMS++) of
+guide](https://smspp.gitlab.io/smspp-project/latest/manual/chapters/E-installing.html) of
 SMS++ lists. What follows is about building it yourself.
 
 ### Requirements
@@ -129,7 +129,7 @@ cmake --build .
 ```
 
 The library has the same configuration options of
-[SMS++](https://gitlab.com/smspp/smspp-project/-/wikis/Customize-the-configuration).
+[SMS++](https://smspp.gitlab.io/smspp-project/latest/manual/guides/Customize-the-Configuration.html).
 
 Optionally, install the library in the system with:
 
@@ -159,7 +159,7 @@ all the required other makefiles, hence one should only need to edit the "main
 makefile" for compilation type (C++ compiler and its options) and it all should
 be good to go.
 
-Check the [SMS++ installation wiki](https://gitlab.com/smspp/smspp-project/-/wikis/Customize-the-configuration#location-of-external-libraries)
+Check the [SMS++ configuration guide](https://smspp.gitlab.io/smspp-project/latest/manual/guides/Customize-the-Configuration.html#location-of-external-libraries)
 for further details.
 
 
