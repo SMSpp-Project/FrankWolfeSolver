@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- the active lock on the queue of the `Modification` is taken by the
+  `FlagLock` of SMS++, which does the same, rather than by a private copy of
+  it (`ModLock`)
+
 - `intMaxThread` follows the convention of `ThinComputeInterface`: 1, the
   default, runs the linear minimization oracles one after the other, k > 1
   on k threads, as before, and 0 on one thread per core, where it was
