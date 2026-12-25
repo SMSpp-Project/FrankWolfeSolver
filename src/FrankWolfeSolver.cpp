@@ -47,6 +47,8 @@
 
 #include <cmath>
 
+#include <system_error>
+
 #include <thread>
 
 #include <unordered_map>
@@ -1763,10 +1765,15 @@ void FrankWolfeSolver::run_LMOs( bool changedvars )
    };
 
   int nthreads = std::min< int >( maxth , int( f_nsb ) );
+  // a thread that cannot be created (std::system_error) is left out, and
+  // those that have been, the main one included, run all the LMOs
   std::vector< std::thread > pool;
   pool.reserve( nthreads - 1 );
-  for( int t = 1 ; t < nthreads ; ++t )
-   pool.emplace_back( chunk );
+  try {
+   for( int t = 1 ; t < nthreads ; ++t )
+    pool.emplace_back( chunk );
+   }
+  catch( const std::system_error & ) {}
   chunk();                                // the main thread participates
   for( auto & th : pool )
    th.join();

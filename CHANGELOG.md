@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- the linear minimization oracles run on the threads that the process can
+  create, the calling one included, when it cannot create all of those that
+  `intMaxThread` asks for (`std::system_error`); before, the process ended
+  in `std::terminate()`
+
 - the active lock on the queue of the `Modification` that
   `process_modifications()` takes is given back also when the processing
   under it throws, by a scoped lock, while it was left held and every later
