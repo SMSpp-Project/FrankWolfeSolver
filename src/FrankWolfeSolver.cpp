@@ -47,6 +47,8 @@
 
 #include <cmath>
 
+#include <memory>
+
 #include <system_error>
 
 #include <thread>
@@ -1715,10 +1717,77 @@ void FrankWolfeSolver::run_LMOs( bool changedvars )
   catch( ... ) { d.excp = std::current_exception(); }
   };
 
- // sequential path (intMaxThread 1 or a single sub-Block); 0 is one
- // thread per core [see ThinComputeInterface::max_thread()]
+ // the channel of the father holds the changes of the costs that scatter()
+ // writes, and only them: while the LMOs run the father has back the
+ // default channel it had before compute(), so that what an LMO changes in
+ // its sub-Block (say, the constraints a :MILPSolver separates) goes where
+ // it would go without FrankWolfeSolver, rather than being emptied by the
+ // next scatter() or discarded with the channel. On the parallel path each
+ // sub-Block has besides a channel of its own in the father as default one,
+ // since a GroupModification is not thread-safe and the LMOs would otherwise
+ // add to that of a default channel above them from several threads at
+ // once: the channel is in the father, and not in the sub-Block, because
+ // the Modification of a channel of the sub-Block would not reach its
+ // Solver, the LMO first. The thread that called run_LMOs() ships those
+ // channels that are not empty, in the order of the sub-Block, once the
+ // LMOs are done. The guard does all of it however the method is left.
  const int maxth = max_thread( f_max_thread );
- if( ( maxth <= 1 ) || ( f_nsb <= 1 ) ) {
+ bool par = ( maxth > 1 ) && ( f_nsb > 1 );
+
+ // a sub-Block with a default channel of its own keeps it, and then the
+ // LMOs run one after the other, as the channel may be one above it
+ for( const auto & d : v_sb )
+  if( d.block->get_default_channel() ) {
+   par = false;
+   break;
+   }
+
+ struct ChannelGuard {
+  FrankWolfeSolver * fw;
+  bool swapped = false;
+  std::vector< std::pair< Observer::ChnlName , GroupModification * > > sb;
+  ~ChannelGuard() {
+   for( Index j = 0 ; j < sb.size() ; ++j ) {
+    if( ! sb[ j ].first )
+     continue;
+    try {
+     fw->v_sb[ j ].block->set_default_channel( 0 );
+     fw->f_Block->close_channel( sb[ j ].first , false ,
+                                 sb[ j ].second->sub_Modifications().empty() );
+     }
+    catch( ... ) {}
+    }
+   if( swapped )
+    try { fw->f_Block->set_default_channel( fw->f_chnl ); }
+    catch( ... ) {}
+   }
+  } cguard{ this };
+
+ if( f_chnl && ( f_Block->get_default_channel() == f_chnl ) ) {
+  try {
+   f_Block->set_default_channel( f_old_chnl );
+   }
+  catch( std::invalid_argument & ) {  // closed meanwhile [see
+   f_old_chnl = 0;                    // close_father_channel()]
+   f_Block->set_default_channel( 0 );
+   }
+  cguard.swapped = true;
+  }
+
+ if( par ) {
+  cguard.sb.resize( f_nsb , { 0 , nullptr } );
+  for( Index j = 0 ; j < f_nsb ; ++j ) {
+   auto gm = std::make_unique< GroupModification >();
+   cguard.sb[ j ] = { f_Block->open_channel( 0 , gm.get() ) , gm.get() };
+   gm.release();                      // now owned by the channel
+   v_sb[ j ].block->set_default_channel( cguard.sb[ j ].first );
+   }
+  }
+
+ // sequential path (intMaxThread 1, a single sub-Block or a default channel
+ // of a sub-Block); 0 is one thread per core [see
+ // ThinComputeInterface::max_thread()]
+ if( ! par ) {
   for( auto & d : v_sb )
    run_one( d );
   }
@@ -1726,8 +1795,10 @@ void FrankWolfeSolver::run_LMOs( bool changedvars )
   // parallel path: each LMO runs on its own (distinct) sub-Block, with the
   // FrankWolfeSolver identity lent to its :Solver (so lock( f_id ) on the
   // already-f_id-owned sub-Block never contends); load-balanced via an atomic
-  // counter, the main thread participating. No shared mutable state: each LMO
-  // writes only into its own sub-Block and its own SubBlockData slot.
+  // counter, the main thread participating. Each LMO writes only into its
+  // own sub-Block, its own SubBlockData slot and the channel of its
+  // sub-Block [see above]; the Modification it issues also reach the
+  // Solver of the sub-Block, whose queues are thread-safe.
 
   std::atomic< Index > next( 0 );
   auto chunk = [ & ]() {
@@ -2129,7 +2200,9 @@ int FrankWolfeSolver::compute( bool changedvars )
  // reach the sub-Block and its Solver as before, and stop in the channel,
  // which scatter() empties each time and which is discarded at the end if
  // the costs are those at the beginning, or else shipped with the last
- // Modification, which bring the others to the state of the Block. The
+ // Modification, which bring the others to the state of the Block. While
+ // the LMOs run, the father has its previous default channel back, so that
+ // what they change in their sub-Block is not in it [see run_LMOs()]. The
  // guard closes it on every way out of the method, exceptions comprised.
  struct ChannelGuard {
   FrankWolfeSolver * fw;

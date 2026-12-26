@@ -42,6 +42,15 @@
  * the costs have to be the original ones and a new compute() has to find
  * the optimum.
  *
+ * The oracles of the sub-Block may change their sub-Block while they run
+ * (say, by adding the constraints that a :MILPSolver separates), each of
+ * them issuing here 20 Modification at each call: one after the other and
+ * in parallel on 3 threads, all those Modification have to reach the other
+ * Solver of the father, none emptied with the channel that holds the
+ * changes of the costs and none sent from two threads at once into a
+ * GroupModification; and they have to reach the default channel the father
+ * has, if any.
+ *
  * A compute() that refuses to start, because of parameters that do not go
  * together or of an oracle that is not there, has to leave the Solver and
  * the father unlocked and still listening to the changes of the sub-Block,
@@ -72,6 +81,7 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <latch>
 #include <random>
 #include <stdexcept>
@@ -348,6 +358,139 @@ bool check_other_solver( void )
  // undo the change of the costs for the cases that may follow
  for( int i = 0 ; i < N ; ++i )
   data[ i ].c = - data[ i ].c;
+
+ father->unregister_Solver( other );
+ delete other;
+ father->unregister_Solver( fw );
+ delete fw;
+ for( auto sb : father->get_nested_Blocks() ) {
+  auto s = sb->get_registered_solvers().front();
+  sb->unregister_Solver( s );
+  delete s;
+  }
+ delete father;
+ return( ok );
+ }
+
+/*--------------------------------------------------------------------------*/
+/// a Modification of a sub-Block that an oracle issues while it runs
+
+class LMOMod : public Modification {
+ public:
+ explicit LMOMod( Block * blck ) : f_blck( blck ) {}
+ [[nodiscard]] Block * get_Block( void ) const override { return( f_blck ); }
+ void print( std::ostream & output ) const override { output << "LMOMod"; }
+ private:
+ Block * f_blck;
+ };
+
+/// a BoxSolver that issues n_mod LMOMod of its Block at each compute()
+
+class ModifyingBoxSolver : public BoxSolver {
+ public:
+ int compute( bool changedvars = true ) override {
+  ++calls;
+  for( int m = 0 ; m < n_mod ; ++m )
+   f_Block->add_Modification( std::make_shared< LMOMod >( f_Block ) );
+  return( BoxSolver::compute( changedvars ) );
+  }
+ int calls = 0;
+ static constexpr int n_mod = 20;
+ };
+
+/*--------------------------------------------------------------------------*/
+/// the LMOMod in a list of Modification, also inside the GroupModification
+
+std::size_t count_lmo( const Lst_sp_Mod & l )
+{
+ std::size_t n = 0;
+ for( const auto & m : l )
+  if( std::dynamic_pointer_cast< LMOMod >( m ) )
+   ++n;
+  else
+   if( auto gm = std::dynamic_pointer_cast< GroupModification >( m ) )
+    n += count_lmo( gm->sub_Modifications() );
+ return( n );
+ }
+
+/// the Modification the oracles issue while they run, on threads threads
+
+bool check_lmo_modifications( int threads )
+{
+ bool ok = true;
+ const std::string on = threads > 1 ? "in parallel" : "one after the other";
+ auto report = [ & ]( bool cond , const std::string & what ) {
+  std::cout << std::left << std::setw( 60 ) << what
+            << ( cond ? "  OK" : "  KO" ) << std::endl;
+  ok &= cond;
+  };
+
+ std::vector< LinearFunction * > costs;
+ auto father = build( costs );
+
+ // each sub-Block gets an oracle that changes it while it runs
+ std::vector< ModifyingBoxSolver * > lmos;
+ for( auto sb : father->get_nested_Blocks() ) {
+  auto s = sb->get_registered_solvers().front();
+  sb->unregister_Solver( s );
+  delete s;
+  lmos.push_back( new ModifyingBoxSolver() );
+  sb->register_Solver( lmos.back() );
+  }
+
+ auto fw = Solver::new_Solver( "FrankWolfeSolver" );
+ father->register_Solver( fw );
+ auto other = new FakeSolver();
+ father->register_Solver( other );
+ auto & mods = other->get_Modification_list();
+
+ set_par( fw , "intLMOObj" , 2 );
+ set_par( fw , "intAlgorithm" , 0 );
+ set_par( fw , "intCvxComb" , 1 );
+ set_par( fw , "intFWDirection" , 0 );
+ set_par( fw , "intMaxIter" , 2000 );
+ set_par( fw , "dblRelAcc" , 1e-10 );
+ set_par( fw , "intMaxThread" , threads );
+
+ auto issued = [ & ]() {
+  std::size_t n = 0;
+  for( auto s : lmos )
+   n += std::size_t( s->calls ) * ModifyingBoxSolver::n_mod;
+  return( n );
+  };
+
+ // a few compute(), each of many iterations
+ for( int r = 0 ; r < 5 ; ++r ) {
+  mods.clear();
+  for( auto s : lmos )
+   s->calls = 0;
+  fw->compute( false );
+  const auto n = count_lmo( mods );
+  report( ( n == issued() ) && ( n > 0 ) , "  " + on + ", the other Solver "
+          "has " + std::to_string( n ) + " of " + std::to_string( issued() ) );
+  }
+ report( father->get_default_channel() == 0 ,
+         "  the father has its default channel back" );
+ bool sb_back = true;
+ for( auto sb : father->get_nested_Blocks() )
+  sb_back &= ( sb->get_default_channel() == 0 );
+ report( sb_back , "  the sub-Block have their default channel back" );
+
+ // with a default channel of the father, they all go into it
+ const auto ch = father->open_channel();
+ father->set_default_channel( ch );
+ mods.clear();
+ for( auto s : lmos )
+  s->calls = 0;
+ fw->compute( false );
+ report( father->get_default_channel() == ch ,
+         "  the father has its default channel back" );
+ const auto before_close = count_lmo( mods );
+ father->close_channel( ch );
+ const auto in_ch = count_lmo( mods );
+ report( ( before_close == 0 ) && ( in_ch == issued() ) && ( in_ch > 0 ) ,
+         "  in its default channel " + std::to_string( in_ch ) + " of " +
+         std::to_string( issued() ) );
 
  father->unregister_Solver( other );
  delete other;
@@ -1166,6 +1309,8 @@ int main( void )
   }
 
  all &= check_other_solver();
+ all &= check_lmo_modifications( 1 );
+ all &= check_lmo_modifications( K );
  all &= check_refusals();
  all &= check_fixed_step();
  all &= check_primal_dual();

@@ -1066,7 +1066,8 @@ class FrankWolfeSolver : public CDASolver
   * every sub-Block Objective. The Modification of the sub-Block still reach
   * the Solver of the sub-Block (the LMO), which sees them before the father
   * packs them, but no longer reach the other Solver of the father and of its
-  * ancestors. See compute(). */
+  * ancestors. The channel is the default one only while the costs are
+  * written, not while the LMOs run [see run_LMOs()]. See compute(). */
 
  void open_father_channel( void );
 
@@ -1184,6 +1185,18 @@ class FrankWolfeSolver : public CDASolver
  void scatter( void );
 
  /// run all the sub-Block LMO and collect v_j and M_j(v_j) into v_sb
+ /** Runs the LMOs on at most intMaxThread threads. Meanwhile the father has
+  * back the default channel it had before compute(), so that the
+  * Modification an LMO issues in its sub-Block (say, the constraints that a
+  * :MILPSolver separates) go where they would go without FrankWolfeSolver,
+  * rather than into the channel of open_father_channel(), which holds the
+  * changes of the costs alone. Since a GroupModification is not
+  * thread-safe, on more than one thread each sub-Block has as default
+  * channel one of its own opened in the father (in the father, so that its
+  * Modification still reach the Solver of the sub-Block), and the calling
+  * thread ships the nonempty ones, in the order of the sub-Block, after the
+  * LMOs are done; the LMOs run one after the other if a sub-Block has a
+  * default channel already. */
  void run_LMOs( bool changedvars );
 
  /// tells whether dir is the gradient, up to the round-off of the master

@@ -58,6 +58,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- the `Modification` that the linear minimization oracles issue in their
+  sub-`Block` while they run (say, the constraints that a `:MILPSolver`
+  separates) go where they would go without `FrankWolfeSolver`, since the
+  father has its previous default channel back while the oracles run: they
+  went into the channel of `compute()`, where the next `scatter()` emptied
+  them and the end of `compute()` discarded them, and the oracles run in
+  parallel (`intMaxThread` not 1) added them to its `GroupModification`,
+  which is not thread-safe, from several threads at once; in parallel each
+  sub-`Block` now has as default channel one of its own opened in the
+  father, which the calling thread ships after the oracles are done, and
+  the oracles run one after the other if a sub-`Block` has a default
+  channel already
+
 - `IntegralityBarrierSolver::compute()` `lock()`s the `Block` by a
   `BlockLock`, unless its identity owns it already, as `Block.h` asks of a `Solver` that writes
   the `Variable` of its `Block`, while the starting point is written into
