@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `IntegralityBarrierSolver::compute()`, with the `Solver` of the starting
+  point, lends the identity, and gives it back, by `Solver::LentId` rather
+  than by a guard of its own
+
 - the active lock on the queue of the `Modification` is taken by the
   `FlagLock` of SMS++, which does the same, rather than by a private copy of
   it (`ModLock`)

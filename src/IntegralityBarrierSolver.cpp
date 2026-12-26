@@ -410,12 +410,7 @@ int IntegralityBarrierSolver::compute( bool changedvars )
    auto s = *std::next( slvrs.begin() , f_init_slvr );
    // the Block is locked by this Solver, which lends the other one its
    // identity, given back on every way out of here
-   struct Lend {
-    Solver * solver;
-    void * id;
-    ~Lend() { solver->set_id( id ); }
-    } lend{ s , s->id() };
-   s->set_id( f_id );
+   Solver::LentId lent( s , f_id );
    const int st = s->compute( false );
    if( ( st != kOK ) || ( ! s->has_var_solution() ) )
     throw( std::runtime_error(
